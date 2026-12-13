@@ -1,103 +1,107 @@
-const { createClient } = require('bedrock-protocol');
-const readline = require('readline');
+const bedrock = require('bedrock-protocol');
 
-const options = {
+// === CONFIGURATION ===
+const CONFIG = {
   host: 'GreyFA.aternos.me',
-  port: 58982,
-  username: 'AFK_Bot',
-  offline: true,
-  version: '1.21.93'
+  port: 58982,          // Replace with your current 5-digit Aternos Bedrock port
+  username: 'AFK_Bot',  // Bot's in-game name
+  version: '1.21.93',   // Matches your Aternos Bedrock 1.21.93.1 server
+  offline: true         // Set to true when Aternos "Cracked" is ON; false to use Xbox sign-in
 };
 
-function askQuestion(query) {
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout
+let client;
+let afkInterval;
+
+function sendChat(message) {
+  if (!client) return;
+  client.queue('text', {
+    type: 'chat',
+    needs_translation: false,
+    source_name: client.username,
+    xuid: '',
+    platform_chat_id: '',
+    message: message
   });
-  return new Promise(resolve => rl.question(query, ans => {
-    rl.close();
-    resolve(ans);
-  }));
 }
 
-function connectBot() {
-  const client = createClient(options);
-  let entityId;
+function startBot() {
+  console.log(`Starting bedrock-afk-bot...`);
+  console.log(`Connecting to ${CONFIG.host}:${CONFIG.port} as ${CONFIG.username}...`);
 
-  console.log('Starting bedrock-afk-bot...');
-
-  client.on('connect', () => {
-    console.log('✅ Connected to server');
+  client = bedrock.createClient({
+    host: CONFIG.host,
+    port: CONFIG.port,
+    username: CONFIG.username,
+    version: CONFIG.version,
+    offline: CONFIG.offline
   });
 
-  client.on('join', () => {
-    console.log('✅ Bot joined the game');
-  });
+  client.on('spawn', () => {
+    console.log('✅ Bot spawned and is now online!');
+    sendChat('AFK Bot is online! Type !help for commands.');
 
-  client.on('start_game', async (packet) => {
-    entityId = packet.runtime_entity_id;
-    console.log(`✅ Bot received start_game. entityId = ${entityId}`);
-
-const confirm = 'y'; // auto-confirm on headless platforms like Render
-
-    if (confirm.trim().toLowerCase() !== 'y') {
-      const manual = await askQuestion('✏️ Enter the correct entityId: ');
+    // Anti-AFK: swing arm every 25 seconds so Aternos never kicks for inactivity
+    clearInterval(afkInterval);
+    afkInterval = setInterval(() => {
       try {
-        entityId = BigInt(manual.trim());
-        console.log(`✅ Manually using entityId = ${entityId}`);
-      } catch (e) {
-        console.error('❌ Invalid manual entityId. Aborting.');
-        process.exit(1);
-      }
-    } else {
-      entityId = BigInt(entityId);
+        client.queue('animate', {
+          action_id: 1, // Swing arm
+          runtime_entity_id: client.entityId
+        });
+      } catch (err) {}
+    }, 25000);
+  });
+
+  // In-game chat commands
+  client.on('text', (packet) => {
+    const msg = (packet.message || '').trim();
+    const sender = packet.source_name || '';
+
+    // Ignore empty messages or messages sent by the bot itself
+    if (!sender || sender === client.username) return;
+
+    if (msg === '!help') {
+      sendChat('Commands: !ping | !say <text> | !come');
     }
 
-setTimeout(() => {
-  console.log('✅ Bot fully spawned and ready');
+    if (msg === '!ping') {
+      sendChat('Pong! Bot is online and active.');
+    }
 
- let jumping = false;
+    if (msg.startsWith('!say ')) {
+      const reply = msg.slice(5);
+      if (reply) sendChat(reply);
+    }
 
-setInterval(() => {
-  try {
-    jumping = !jumping;
-    const y = jumping ? 70.5 : 70.0;
-
-    console.log(`🔁 Jumping ${jumping ? 'up' : 'down'} with entityId = ${entityId}`);
-    client.write('move_player', {
-      runtime_entity_id: entityId,
-      position: { x: 0.1, y, z: 0.1 },
-      rotation: { x: 0, y: 0, z: 0 },
-      pitch: 0,
-      head_yaw: 0,
-      yaw: 0,
-      mode: 0,
-      on_ground: !jumping,
-      ridden_runtime_entity_id: BigInt(0),
-      teleport_cause: 0,
-      teleport_item: 0,
-      entity_type: BigInt(1),
-      tick: BigInt(0)
-    });
-    console.log('✅ Jump move sent');
-  } catch (e) {
-    console.error('⚠️ Move send failed:', e.message);
-  }
-}, 5000); // Jump every 5 seconds
-}, 3000);
-
-
-
+    // Teleports the bot to you (requires "op AFK_Bot" in Aternos Console)
+    if (msg === '!come') {
+      client.queue('command_request', {
+        command: `/tp @s "${sender}"`,
+        origin: {
+          type: 'player',
+          uuid: '',
+          request_id: ''
+        },
+        internal: false,
+        version: 52
+      });
+      sendChat(`Teleporting to ${sender}...`);
+    }
   });
 
-  client.on('disconnect', (reason) => {
-    console.log('❌ Disconnected:', reason);
-    setTimeout(connectBot, 5000);
+  client.on('disconnect', (packet) => {
+    console.log('❌ Disconnected:', packet.message || packet.reason);
   });
 
   client.on('error', (err) => {
-    console.error('⚠️ Error:', err.message);
+    console.log('⚠️ Error:', err.message);
+  });
+
+  client.on('close', () => {
+    clearInterval(afkInterval);
+    console.log('🔄 Connection closed. Reconnecting in 10 seconds...');
+    setTimeout(startBot, 10000);
   });
 }
 
-connectBot();
+startBot();
