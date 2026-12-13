@@ -6,7 +6,7 @@ const options = {
   port: 58982,
   username: 'AFK_Bot',
   offline: true,
-  version: '1.21.93.1'
+  version: '1.21.93'
 };
 
 function askQuestion(query) {
