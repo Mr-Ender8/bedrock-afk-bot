@@ -2,11 +2,11 @@ const { createClient } = require('bedrock-protocol');
 const readline = require('readline');
 
 const options = {
-  host: 'peppapig12321.aternos.me',
-  port: 20656,
+  host: 'GreyFA.aternos.me',
+  port: 58982,
   username: 'AFK_Bot',
   offline: true,
-  version: '1.21.93'
+  version: '1.21.93.1'
 };
 
 function askQuestion(query) {
