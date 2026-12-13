@@ -19,18 +19,22 @@ let afkInterval;
 
 function sendChat(message) {
   if (!client) return;
-  // Split long AI replies into chunks so Minecraft Bedrock chat doesn't cut them off
   const chunks = message.match(/.{1,200}(\s|$)/g) || [message];
   chunks.forEach((chunk, index) => {
     setTimeout(() => {
-      client.queue('text', {
-        type: 'chat',
-        needs_translation: false,
-        source_name: client.username,
-        xuid: '',
-        platform_chat_id: '',
-        message: chunk.trim()
-      });
+      try {
+        client.queue('text', {
+          type: 'chat',
+          needs_translation: false,
+          source_name: client.username || CONFIG.username,
+          xuid: '',
+          platform_chat_id: '',
+          filtered_message: '',
+          message: chunk.trim()
+        });
+      } catch (err) {
+        console.log('⚠️ Chat send error:', err.message);
+      }
     }, index * 600);
   });
 }
@@ -101,9 +105,9 @@ function startBot() {
     const sender = packet.source_name || '';
 
     // Ignore empty messages or messages from the bot itself
-    if (!sender || sender === client.username) return;
+    if (!sender || sender === CONFIG.username) return;
 
-    // 1. AI Chat Trigger: "bot <question>" (from minecraft-bot)
+    // 1. AI Chat Trigger: "bot <question>"
     if (msg.toLowerCase().startsWith('bot ')) {
       const question = msg.slice(4).trim();
       if (!question) return;
@@ -123,17 +127,21 @@ function startBot() {
       if (textToSay) sendChat(textToSay);
     } else if (msg === '!come') {
       // Requires "op AFK_Bot" in Aternos Console
-      client.queue('command_request', {
-        command: `/tp @s "${sender}"`,
-        origin: {
-          type: 'player',
-          uuid: '',
-          request_id: ''
-        },
-        internal: false,
-        version: 52
-      });
-      sendChat(`Teleporting to ${sender}...`);
+      try {
+        client.queue('command_request', {
+          command: `/tp @s "${sender}"`,
+          origin: {
+            type: 'player',
+            uuid: '',
+            request_id: ''
+          },
+          internal: false,
+          version: 52
+        });
+        sendChat(`Teleporting to ${sender}...`);
+      } catch (err) {
+        console.log('⚠️ Command error:', err.message);
+      }
     }
   });
 
